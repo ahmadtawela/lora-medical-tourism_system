@@ -10,10 +10,10 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             AdminSeeder::class,
-            PatientSeeder::class,
-            InvoiceSeeder::class,
-            MedicalReportSeeder::class,
-            NotificationSeeder::class,
+            //PatientSeeder::class,
+            //InvoiceSeeder::class,
+            //MedicalReportSeeder::class,
+            //NotificationSeeder::class,
         ]);
     }
 }

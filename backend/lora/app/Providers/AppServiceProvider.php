@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\MedicalReport;
 use App\Observers\MedicalReportObserver;
+use GuzzleHttp\Psr7\Request;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,4 +18,6 @@ class AppServiceProvider extends ServiceProvider
     {
         MedicalReport::observe(MedicalReportObserver::class);
     }
+   
+    
 }
