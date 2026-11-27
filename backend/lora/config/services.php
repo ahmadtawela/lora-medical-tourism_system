@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'medical_report_ocr' => [
+        'tesseract_binary' => env('MEDICAL_REPORT_OCR_TESSERACT_PATH', 'tesseract'),
+        'pdfinfo_binary' => env('MEDICAL_REPORT_OCR_PDFINFO_PATH', 'pdfinfo'),
+        'pdftoppm_binary' => env('MEDICAL_REPORT_OCR_PDFTOPPM_PATH', 'pdftoppm'),
+        'languages' => env('MEDICAL_REPORT_OCR_LANGUAGES', 'ara+eng'),
+        'timeout' => (int) env('MEDICAL_REPORT_OCR_TIMEOUT', 120),
+        'max_pdf_pages' => (int) env('MEDICAL_REPORT_OCR_MAX_PDF_PAGES', 20),
+    ],
+
 ];

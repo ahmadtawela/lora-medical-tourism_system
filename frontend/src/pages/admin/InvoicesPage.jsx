@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { Plus, FileText, AlertCircle, Clock, CheckCircle, Pencil, Trash2 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Plus, FileText, AlertCircle, Clock, CheckCircle, Pencil, Trash2, Download } from "lucide-react"
 import { adminApi } from "../../api/lora-clinic-api-client"
 import { useApiQuery } from "../../hooks/useApiQuery"
 import {
@@ -10,19 +10,72 @@ import {
 
 const STATUS_TABS = [{ value: "all", label: "الكل" }, ...INVOICE_STATUSES]
 
-export default function InvoicesPage() {
+export default function InvoicesPage({ onInvoiceSaved }) {
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState("all")
   const [search, setSearch] = useState("")
+  const [paymentFilter, setPaymentFilter] = useState("pending")
+  const [paymentPage, setPaymentPage] = useState(1)
 
   const { data, loading, error, refetch } = useApiQuery(
     () => adminApi.invoices.list({ status: statusFilter, search, page }),
     [statusFilter, search, page]
   )
+  const {
+    data: paymentsData,
+    loading: paymentsLoading,
+    error: paymentsError,
+    refetch: refetchPayments,
+  } = useApiQuery(
+    () => adminApi.invoicePayments.list({ status: paymentFilter, page: paymentPage }),
+    [paymentFilter, paymentPage]
+  )
 
   const [modalInvoice, setModalInvoice] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [reviewTarget, setReviewTarget] = useState(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [paymentActionError, setPaymentActionError] = useState("")
+
+  useEffect(() => {
+    const interval = window.setInterval(refetchPayments, 15000)
+    return () => window.clearInterval(interval)
+  }, [refetchPayments])
+
+  async function handlePaymentReview() {
+    setReviewing(true)
+    setPaymentActionError("")
+    try {
+      if (reviewTarget.action === "approve") await adminApi.invoicePayments.approve(reviewTarget.payment.id)
+      else await adminApi.invoicePayments.reject(reviewTarget.payment.id)
+      setReviewTarget(null)
+      refetch()
+      if (paymentPage === 1) refetchPayments()
+      else setPaymentPage(1)
+    } catch (err) {
+      setPaymentActionError(err.message)
+    } finally {
+      setReviewing(false)
+    }
+  }
+
+  async function downloadPaymentReceipt(payment) {
+    setPaymentActionError("")
+    try {
+      const blob = await adminApi.invoicePayments.receipt(payment.id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = payment.receipt_name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      setPaymentActionError(err.message)
+    }
+  }
 
   async function handleDelete() {
     setDeleting(true)
@@ -61,6 +114,84 @@ export default function InvoicesPage() {
           <StatCard icon={CheckCircle} label="إجمالي المحصَّل" value={$C(data.stats.collected_amount)} accent="#2D6A4F" />
         </div>
       )}
+
+      <div className="bg-card rounded-2xl border border-border/50 p-5">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
+          <div>
+            <h2 className="font-bold text-foreground">طلبات سداد الفواتير</h2>
+            <p className="text-xs text-muted-foreground mt-1">راجع الإيصال قبل اعتماد الدفعة؛ الاعتماد يحدّث المدفوع والمتبقي تلقائيًا.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {[
+            { value: "pending", label: "قيد المراجعة" },
+            { value: "approved", label: "معتمدة" },
+            { value: "rejected", label: "مرفوضة" },
+            { value: "all", label: "الكل" },
+          ].map((tab) => (
+            <button
+              key={tab.value}
+              onClick={() => { setPaymentFilter(tab.value); setPaymentPage(1) }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+              style={paymentFilter === tab.value
+                ? { background: "#1C4A5E", color: "white" }
+                : { background: "var(--muted)", color: "var(--muted-foreground)" }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        {paymentActionError && <p role="alert" className="text-sm text-destructive mb-3">{paymentActionError}</p>}
+        {paymentsLoading ? <LoadingBlock /> : paymentsError ? (
+          <ErrorBlock message={paymentsError.message} onRetry={refetchPayments} />
+        ) : !paymentsData?.data?.length ? (
+          <p className="text-sm text-muted-foreground py-4 text-center">لا توجد طلبات سداد بعد</p>
+        ) : (
+          <div className="flex flex-col divide-y divide-border/40">
+            {paymentsData.data.map((payment) => (
+              <div key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    {payment.invoice?.patient?.name || "مريض"} · {payment.invoice?.invoice_number}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    الدفعة: {$C(payment.amount)} · {$D(payment.submitted_at)} · {payment.status_label}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => downloadPaymentReceipt(payment)}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-muted text-foreground hover:bg-muted/70"
+                  >
+                    <Download size={14} /> تنزيل الإيصال
+                  </button>
+                  {payment.status === "pending" && (
+                    <>
+                      <button
+                        onClick={() => { setPaymentActionError(""); setReviewTarget({ payment, action: "approve" }) }}
+                        className="px-3 py-2 rounded-lg text-xs font-semibold text-white"
+                        style={{ background: "#2D6A4F" }}
+                      >
+                        اعتماد الدفعة
+                      </button>
+                      <button
+                        onClick={() => { setPaymentActionError(""); setReviewTarget({ payment, action: "reject" }) }}
+                        className="px-3 py-2 rounded-lg text-xs font-semibold text-white"
+                        style={{ background: "#C8282B" }}
+                      >
+                        رفض
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {!paymentsLoading && !paymentsError && paymentsData?.meta && (
+          <Pagination meta={paymentsData.meta} page={paymentPage} onPageChange={setPaymentPage} />
+        )}
+      </div>
 
       <div className="flex flex-wrap gap-2">
         {STATUS_TABS.map((t) => (
@@ -104,7 +235,7 @@ export default function InvoicesPage() {
                 {data.data.map((inv) => (
                   <tr key={inv.id} className="border-b border-border/30 last:border-0">
                     <td className="py-3 font-mono text-xs text-foreground">{inv.invoice_number}</td>
-                    <td className="py-3 text-foreground">{inv.patient.name}</td>
+                    <td className="py-3 text-foreground">{inv.patient?.name || "مريض محذوف"}</td>
                     <td className="py-3 text-muted-foreground">{inv.operation_type}</td>
                     <td className="py-3 font-semibold text-foreground">{$C(inv.total_amount)}</td>
                     <td className="py-3" style={{ color: "#2D6A4F" }}>{$C(inv.paid_amount)}</td>
@@ -134,7 +265,7 @@ export default function InvoicesPage() {
         <InvoiceFormModal
           invoice={modalInvoice}
           onClose={() => setModalInvoice(null)}
-          onSaved={() => { setModalInvoice(null); refetch() }}
+          onSaved={() => { setModalInvoice(null); refetch(); onInvoiceSaved?.() }}
         />
       )}
 
@@ -147,6 +278,18 @@ export default function InvoicesPage() {
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      <ConfirmDialog
+        open={!!reviewTarget}
+        title={reviewTarget?.action === "approve" ? "اعتماد دفعة الفاتورة" : "رفض طلب السداد"}
+        description={reviewTarget?.action === "approve"
+          ? `سيُضاف مبلغ ${$C(reviewTarget?.payment.amount)} إلى المدفوع ويُخصم من المتبقي بعد اعتماد الإيصال.`
+          : `سيُرفض طلب السداد بمبلغ ${$C(reviewTarget?.payment.amount)} ولن يتغير رصيد الفاتورة.`}
+        confirmLabel={reviewTarget?.action === "approve" ? "اعتماد الدفعة" : "رفض الطلب"}
+        loading={reviewing}
+        onConfirm={handlePaymentReview}
+        onCancel={() => { if (!reviewing) setReviewTarget(null) }}
+      />
     </div>
   )
 }
@@ -156,7 +299,7 @@ function InvoiceFormModal({ invoice, onClose, onSaved }) {
   const { data: patientsData, loading: patientsLoading } = useApiQuery(() => adminApi.patients.list({ per_page: 100 }), [])
 
   const [form, setForm] = useState(isEdit ? {
-    patient_id: invoice.patient.id, operation_type: invoice.operation_type,
+    patient_id: invoice.patient?.id || "", operation_type: invoice.operation_type,
     total_amount: invoice.total_amount, cost_amount: invoice.cost_amount, paid_amount: invoice.paid_amount,
     due_date: invoice.due_date, status: invoice.status,
   } : {
@@ -176,6 +319,9 @@ function InvoiceFormModal({ invoice, onClose, onSaved }) {
       const payload = { ...form, total_amount: Number(form.total_amount), cost_amount: Number(form.cost_amount), paid_amount: Number(form.paid_amount || 0) }
       if (isEdit) await adminApi.invoices.update(invoice.id, payload)
       else await adminApi.invoices.create(payload)
+      if (payload.status === "overdue" && payload.total_amount > payload.paid_amount) {
+        alert("تنبيه فوري: تم تسجيل فاتورة متأخرة وإضافتها إلى التنبيهات.")
+      }
       onSaved()
     } catch (err) {
       if (err.errors) setErrors(err.errors)

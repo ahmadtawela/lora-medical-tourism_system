@@ -11,6 +11,8 @@ class Notification extends Model
 {
     use HasFactory;
 
+    public const DELETE_AFTER_DAYS = 7;
+
     protected $table = 'notifications';
 
     protected $fillable = [
@@ -45,5 +47,12 @@ class Notification extends Model
     public function report(): BelongsTo
     {
         return $this->belongsTo(MedicalReport::class, 'related_report_id');
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return (bool) $this->is_read
+            && $this->created_at !== null
+            && $this->created_at->lte(now()->subDays(self::DELETE_AFTER_DAYS));
     }
 }

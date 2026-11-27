@@ -2,14 +2,17 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Patient;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** @mixin \App\Models\Patient */
+/** @mixin Patient */
 class PatientResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $interestLevel = $this->interest_level;
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -20,8 +23,8 @@ class PatientResource extends JsonResource
             'country' => $this->country,
             'operation_type' => $this->operation_type,
             'operation_date' => $this->operation_date?->toDateString(),
-            'interest_level' => $this->interest_level->value,
-            'interest_level_label' => $this->interest_level->label(),
+            'interest_level' => $interestLevel?->value,
+            'interest_level_label' => $interestLevel?->label() ?? 'غير محدد',
             'note' => $this->note,
             // هل ما زال المريض بانتظار تعيين كلمة مروره لأول مرة عبر رابط الدعوة؟
             'awaiting_password_setup' => $this->awaiting_password_setup,

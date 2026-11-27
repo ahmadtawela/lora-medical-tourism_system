@@ -1,13 +1,33 @@
 import { useState, useRef } from "react"
-import { Upload, FileText, FileImage, Eye, X } from "lucide-react"
+import { Upload, FileText, FileImage, Eye, Trash2, X } from "lucide-react"
 import { patientApi } from "../../api/lora-clinic-api-client"
 import { useApiQuery } from "../../hooks/useApiQuery"
-import { $D, LoadingBlock, ErrorBlock, EmptyState, ModalShell, FieldError, inputClass, labelClass } from "../../components/shared"
+import MedicalReportPreview from "../../components/MedicalReportPreview"
+import { $D, LoadingBlock, ErrorBlock, EmptyState, ModalShell, ConfirmDialog, FieldError, inputClass, labelClass } from "../../components/shared"
 
 export default function PatientReportsPage() {
   const { data, loading, error, refetch } = useApiQuery(() => patientApi.medicalReports.list(), [])
   const [showUpload, setShowUpload] = useState(false)
   const [viewReport, setViewReport] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState("")
+
+  async function handleDelete() {
+    setDeleting(true)
+    setDeleteError("")
+    try {
+      await patientApi.medicalReports.delete(deleteTarget.id)
+      if (viewReport?.id === deleteTarget.id) setViewReport(null)
+      setDeleteTarget(null)
+      refetch()
+    } catch (err) {
+      setDeleteError(err.message)
+      setDeleteTarget(null)
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,6 +44,8 @@ export default function PatientReportsPage() {
           <Upload size={16} /> رفع تقرير جديد
         </button>
       </div>
+
+      {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
 
       {loading ? <LoadingBlock /> : error ? <ErrorBlock message={error.message} onRetry={refetch} /> : data.data.length === 0 ? (
         <div className="bg-card rounded-2xl border border-border/50">
@@ -43,9 +65,21 @@ export default function PatientReportsPage() {
                 </div>
                 <p className="text-xs text-muted-foreground">{$D(r.created_at)}</p>
                 {r.description && <p className="text-xs text-foreground bg-muted rounded-lg px-3 py-2">{r.description}</p>}
-                <button onClick={() => setViewReport(r)} className="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-muted text-foreground hover:bg-muted/70 transition">
-                  <Eye size={13} /> عرض التقرير
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={() => setViewReport(r)} className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-muted text-foreground hover:bg-muted/70 transition">
+                    <Eye size={13} /> عرض التقرير
+                  </button>
+                  {r.uploaded_by_type === "patient" && (
+                    <button
+                      onClick={() => { setDeleteError(""); setDeleteTarget(r) }}
+                      aria-label="حذف التقرير الذي رفعته"
+                      title="حذف التقرير الذي رفعته"
+                      className="p-2 rounded-xl hover:bg-red-50 transition"
+                    >
+                      <Trash2 size={15} className="text-destructive" />
+                    </button>
+                  )}
+                </div>
               </div>
             )
           })}
@@ -60,16 +94,20 @@ export default function PatientReportsPage() {
         <ModalShell title={viewReport.diagnosis_name} onClose={() => setViewReport(null)} width="max-w-2xl">
           <div className="flex flex-col gap-3">
             {viewReport.description && <p className="text-sm text-foreground bg-muted rounded-xl p-3">{viewReport.description}</p>}
-            {viewReport.file_type === "image" ? (
-              <img src={viewReport.file_url} alt={viewReport.diagnosis_name} className="rounded-xl border border-border/50 max-h-[60vh] object-contain" />
-            ) : (
-              <a href={viewReport.file_url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 py-8 rounded-xl border border-dashed border-border text-sm text-primary font-semibold hover:bg-muted transition">
-                <FileText size={18} /> فتح ملف PDF في نافذة جديدة
-              </a>
-            )}
+            <MedicalReportPreview report={viewReport} loadFile={patientApi.medicalReports.file} />
           </div>
         </ModalShell>
       )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="حذف التقرير"
+        description={`هل تريد حذف التقرير "${deleteTarget?.diagnosis_name}" الذي رفعته؟ سيختفي من قائمتك.`}
+        confirmLabel="حذف التقرير"
+        loading={deleting}
+        onConfirm={handleDelete}
+        onCancel={() => { if (!deleting) setDeleteTarget(null) }}
+      />
     </div>
   )
 }
@@ -80,6 +118,7 @@ function UploadModal({ onClose, onSaved }) {
   const [file, setFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState(null)
+  const [uploadError, setUploadError] = useState("")
   const fileRef = useRef(null)
 
   async function handleSubmit(e) {
@@ -87,6 +126,7 @@ function UploadModal({ onClose, onSaved }) {
     if (!file) { setErrors({ file: ["يُرجى اختيار ملف"] }); return }
     setSaving(true)
     setErrors(null)
+    setUploadError("")
     try {
       const formData = new FormData()
       formData.append("diagnosis_name", diagnosis)
@@ -96,7 +136,7 @@ function UploadModal({ onClose, onSaved }) {
       onSaved()
     } catch (err) {
       if (err.errors) setErrors(err.errors)
-      else alert(err.message)
+      else setUploadError(err.message)
     } finally {
       setSaving(false)
     }
@@ -131,6 +171,7 @@ function UploadModal({ onClose, onSaved }) {
           <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] || null)} className="hidden" />
           <FieldError errors={errors} field="file" />
         </div>
+        {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
         <div className="flex gap-2 justify-end mt-1">
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-muted text-foreground hover:bg-muted/70 transition">
             إلغاء

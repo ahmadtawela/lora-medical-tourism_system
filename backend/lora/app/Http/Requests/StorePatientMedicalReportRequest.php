@@ -27,4 +27,14 @@ class StorePatientMedicalReportRequest extends FormRequest
             'file' => 'الملف',
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'file.required' => 'يرجى اختيار ملف التقرير.',
+            'file.mimes' => 'نوع الملف غير مسموح. يُرجى رفع ملف PDF أو JPG أو JPEG أو PNG.',
+            'file.max' => 'حجم الملف أكبر من الحد المسموح (10 ميجابايت).',
+            'file.uploaded' => 'فشل رفع الملف. تحقق من حدود الرفع في PHP (upload_max_filesize وpost_max_size) ثم أعد تشغيل الخادم.',
+        ];
+    }
 }

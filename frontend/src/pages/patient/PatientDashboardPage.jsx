@@ -1,7 +1,7 @@
 import { Clock, FileText, DollarSign } from "lucide-react"
 import { patientApi } from "../../api/lora-clinic-api-client"
 import { useApiQuery } from "../../hooks/useApiQuery"
-import { $C, $D, StatCard, StatusPill, LoadingBlock, ErrorBlock, InterestPill, countryLabel } from "../../components/shared"
+import { $C, $D, StatCard, StatusPill, LoadingBlock, ErrorBlock, countryLabel } from "../../components/shared"
 
 export default function PatientDashboardPage() {
   const { data, loading, error, refetch } = useApiQuery(() => patientApi.dashboard(), [])
@@ -19,7 +19,6 @@ export default function PatientDashboardPage() {
           <p className="text-xl font-bold mt-0.5" style={{ fontFamily: "Cairo, sans-serif" }}>{patient.name}</p>
           <p className="text-sm opacity-75 mt-1">{countryLabel(patient.country)} · {patient.operation_type}</p>
         </div>
-        <InterestPill level={patient.interest_level} label={patient.interest_level_label} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

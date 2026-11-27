@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Plus, Search, Pencil, Trash2, MessageCircle, Mail, FileSpreadsheet, Download, Upload, X, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { adminApi } from "../../api/lora-clinic-api-client"
 import { useApiQuery } from "../../hooks/useApiQuery"
@@ -11,6 +11,62 @@ import {
 const emptyForm = {
   name: "", email: "", phone_whatsapp: "", birth_date: "", country: "SA",
   operation_type: OPERATIONS[0], interest_level: "interested", operation_date: "", note: "",
+}
+
+const COUNTRY_DIALING_CODES = {
+  SA: "966", AE: "971", KW: "965", QA: "974", BH: "973", OM: "968", IQ: "964",
+  EG: "20", JO: "962", LY: "218", TN: "216", MA: "212", TR: "90", SY: "963",
+}
+const UNDERAGE_ERROR = "عذرًا، لا يمكن تسجيل مريض يقل عمره عن 18 سنة."
+
+function getBirthDateMax() {
+  const today = new Date()
+  const year = today.getFullYear() - 18
+  const month = today.getMonth() + 1
+  const lastDayOfMonth = new Date(year, month, 0).getDate()
+  const day = Math.min(today.getDate(), lastDayOfMonth)
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function getTodayDate() {
+  const today = new Date()
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+}
+
+function getBirthDateError(value, maximumDate) {
+  if (!value) return null
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return "يُرجى إدخال تاريخ ميلاد صالح."
+  const [, year, month, day] = match
+  const parsedDate = new Date(Number(year), Number(month) - 1, Number(day))
+  if (
+    parsedDate.getFullYear() !== Number(year)
+    || parsedDate.getMonth() !== Number(month) - 1
+    || parsedDate.getDate() !== Number(day)
+  ) return "يُرجى إدخال تاريخ ميلاد صالح."
+  if (value > getTodayDate()) return "لا يمكن أن يكون تاريخ الميلاد في المستقبل."
+  if (value > maximumDate) return UNDERAGE_ERROR
+  return null
+}
+
+function updateWhatsAppCountryCode(phone, country) {
+  const newCode = COUNTRY_DIALING_CODES[country]
+  if (!newCode) return phone
+
+  const currentPhone = phone.trim()
+  if (!currentPhone) return `+${newCode}`
+
+  const knownCodes = [...new Set(Object.values(COUNTRY_DIALING_CODES))]
+    .sort((a, b) => b.length - a.length)
+  const oldCode = knownCodes.find((code) => currentPhone.startsWith(`+${code}`))
+  if (oldCode) {
+    const remainingNumber = currentPhone.slice(oldCode.length + 1).trimStart()
+    return `+${newCode}${remainingNumber ? ` ${remainingNumber}` : ""}`
+  }
+
+  const localNumber = currentPhone.replace(/^\+/, "").replace(/^0/, "")
+  return `+${newCode}${localNumber ? ` ${localNumber}` : ""}`
 }
 
 export default function PatientsPage() {
@@ -189,7 +245,7 @@ export default function PatientsPage() {
       )}
 
       {showImport && (
-        <ImportModal onClose={() => setShowImport(false)} onImported={() => { setShowImport(false); refetch() }} />
+        <ImportModal onClose={() => setShowImport(false)} onImported={refetch} />
       )}
 
       <ConfirmDialog
@@ -214,13 +270,47 @@ function PatientFormModal({ patient, onClose, onSaved }) {
   } : emptyForm)
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState(null)
+  const [submitError, setSubmitError] = useState("")
+  const birthDateRef = useRef(null)
 
-  function set(field, value) { setForm((f) => ({ ...f, [field]: value })) }
+  function set(field, value) {
+    setForm((current) => ({ ...current, [field]: value }))
+    setErrors((current) => {
+      const nextErrors = { ...current }
+      delete nextErrors[field]
+      if (field === "country") delete nextErrors.phone_whatsapp
+      return nextErrors
+    })
+
+    if (field === "birth_date") {
+      const birthDateError = getBirthDateError(value, getBirthDateMax())
+      if (birthDateError) setErrors((current) => ({ ...current, birth_date: [birthDateError] }))
+    }
+
+    if (field === "country") {
+      const dialingCode = COUNTRY_DIALING_CODES[value]
+      if (dialingCode) {
+        setForm((current) => ({
+          ...current,
+          phone_whatsapp: updateWhatsAppCountryCode(current.phone_whatsapp, value),
+        }))
+      }
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault()
+    const birthDateError = getBirthDateError(form.birth_date, getBirthDateMax())
+    if (birthDateError) {
+      setErrors((current) => ({ ...current, birth_date: [birthDateError] }))
+      birthDateRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      birthDateRef.current?.focus()
+      return
+    }
+
     setSaving(true)
     setErrors(null)
+    setSubmitError("")
     try {
       const payload = { ...form, birth_date: form.birth_date || null, operation_date: form.operation_date || null, note: form.note || null }
       if (isEdit) {
@@ -230,8 +320,19 @@ function PatientFormModal({ patient, onClose, onSaved }) {
       }
       onSaved()
     } catch (err) {
-      if (err.errors) setErrors(err.errors)
-      else alert(err.message)
+      if (err.errors) {
+        setErrors(err.errors)
+        if (err.errors.birth_date) {
+          birthDateRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+          birthDateRef.current?.focus()
+        }
+      } else if (err instanceof TypeError) {
+        setSubmitError("تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مرة أخرى.")
+      } else if (err.status >= 500) {
+        setSubmitError("حدث خطأ في الخادم أثناء حفظ البيانات. لم تُفقد بياناتك، ويمكنك المحاولة مرة أخرى.")
+      } else {
+        setSubmitError(err.message || "حدث خطأ غير متوقع أثناء حفظ بيانات المريض.")
+      }
     } finally {
       setSaving(false)
     }
@@ -257,7 +358,15 @@ function PatientFormModal({ patient, onClose, onSaved }) {
         </div>
         <div>
           <label className={labelClass}>تاريخ الميلاد</label>
-          <input type="date" value={form.birth_date} onChange={(e) => set("birth_date", e.target.value)} className={inputClass} />
+          <input
+            ref={birthDateRef}
+            type="date"
+            max={getBirthDateMax()}
+            value={form.birth_date}
+            onChange={(e) => set("birth_date", e.target.value)}
+            className={inputClass}
+            aria-invalid={Boolean(errors?.birth_date)}
+          />
           <FieldError errors={errors} field="birth_date" />
         </div>
         <div>
@@ -286,6 +395,12 @@ function PatientFormModal({ patient, onClose, onSaved }) {
           <label className={labelClass}>ملاحظات</label>
           <textarea value={form.note} onChange={(e) => set("note", e.target.value)} rows={3} className={inputClass} />
         </div>
+
+        {submitError && (
+          <div role="alert" className="sm:col-span-2 flex items-center gap-2 text-destructive text-sm bg-red-50 px-3 py-2 rounded-lg">
+            <AlertTriangle size={14} /><span>{submitError}</span>
+          </div>
+        )}
 
         <div className="sm:col-span-2 flex gap-2 justify-end mt-2">
           <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-muted text-foreground hover:bg-muted/70 transition">

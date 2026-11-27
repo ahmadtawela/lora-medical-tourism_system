@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AuthProvider, useAuth } from "../api/AuthContext"
 import { adminApi } from "../api/lora-clinic-api-client"
 import { useApiQuery } from "../hooks/useApiQuery"
@@ -18,12 +18,17 @@ import PatientReportsPage from "../pages/patient/PatientReportsPage"
 function AdminApp() {
   const [page, setPage] = useState("dashboard")
   // نجلب عدد التنبيهات غير المقروءة هنا فقط لعرضه كشارة على الشريط الجانبي
-  const { data: notifData } = useApiQuery(() => adminApi.notifications.list("unread"), [page])
+  const { data: notifData, refetch: refetchNotifications } = useApiQuery(() => adminApi.notifications.list("unread"), [page])
+
+  useEffect(() => {
+    const interval = window.setInterval(refetchNotifications, 15000)
+    return () => window.clearInterval(interval)
+  }, [refetchNotifications])
 
   const PAGES = {
     dashboard: <DashboardPage onNav={setPage} />,
     patients: <PatientsPage />,
-    invoices: <InvoicesPage />,
+    invoices: <InvoicesPage onInvoiceSaved={refetchNotifications} />,
     reports: <ReportsPage />,
     notifications: <NotificationsPage />,
   }

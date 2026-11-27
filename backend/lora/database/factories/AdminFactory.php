@@ -15,7 +15,7 @@ class AdminFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => 'password',
-            'role' => AdminRole::Staff,
+            'role' => AdminRole::SuperAdmin,
         ];
     }
 }

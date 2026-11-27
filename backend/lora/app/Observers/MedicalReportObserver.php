@@ -16,6 +16,11 @@ class MedicalReportObserver
      */
     public function created(MedicalReport $report): void
     {
+        $report->loadMissing('patient');
+        if (! $report->patient) {
+            return;
+        }
+
         Notification::create([
             'type' => NotificationType::NewReport,
             'title' => "رفع تقرير طبي جديد - {$report->patient->name}",

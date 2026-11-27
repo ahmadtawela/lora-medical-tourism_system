@@ -11,6 +11,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Throwable;
 
 class PatientImportController extends Controller
 {
@@ -20,7 +21,18 @@ class PatientImportController extends Controller
      */
     public function import(ImportPatientsRequest $request, PatientImportService $importer): JsonResponse
     {
-        $result = $importer->import($request->file('file')->getRealPath());
+        try {
+            $result = $importer->import($request->file('file')->getRealPath());
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'تعذر قراءة ملف Excel. تأكد أن الملف سليم وأن الامتداد xlsx أو xls أو csv وأنه لا يتلف أثناء الرفع.',
+                'imported' => 0,
+                'failed' => 0,
+                'errors' => [],
+            ], 422);
+        }
 
         return response()->json([
             'imported' => $result['imported'],

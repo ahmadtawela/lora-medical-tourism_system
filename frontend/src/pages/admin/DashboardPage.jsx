@@ -101,7 +101,7 @@ export default function DashboardPage({ onNav }) {
                 {recent_invoices.map((inv) => (
                   <tr key={inv.id} className="border-b border-border/30 last:border-0">
                     <td className="py-2.5 font-mono text-xs text-foreground">{inv.invoice_number}</td>
-                    <td className="py-2.5 text-foreground">{inv.patient.name}</td>
+                    <td className="py-2.5 text-foreground">{inv.patient?.name || "مريض محذوف"}</td>
                     <td className="py-2.5 text-muted-foreground">{inv.operation_type}</td>
                     <td className="py-2.5 font-semibold text-foreground">{$C(inv.total_amount)}</td>
                     <td className="py-2.5" style={{ color: "#2D6A4F" }}>{$C(inv.paid_amount)}</td>

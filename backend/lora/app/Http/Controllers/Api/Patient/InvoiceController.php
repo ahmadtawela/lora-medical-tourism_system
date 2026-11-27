@@ -16,7 +16,10 @@ class InvoiceController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $invoices = $request->user()->invoices()->with('patient')->latest()->paginate(min($request->integer('per_page', 20), 100));
+        $invoices = $request->user()->invoices()
+            ->with(['patient', 'pendingPayment', 'latestPayment'])
+            ->latest()
+            ->paginate(min($request->integer('per_page', 20), 100));
 
         // نفس شكل {data, meta} المستخدم في نقاط نهاية الأدمن تمامًا (تجانس البيانات
         // عبر الـ API بالكامل، بدل شكل ترقيم الصفحات الافتراضي من Resource::collection)
@@ -27,6 +30,7 @@ class InvoiceController extends Controller
                 'last_page' => $invoices->lastPage(),
                 'total' => $invoices->total(),
             ],
+            'payment_instructions' => config('payments.manual_transfer_instructions'),
         ]);
     }
 
@@ -38,6 +42,6 @@ class InvoiceController extends Controller
             'غير مصرح لك بعرض هذه الفاتورة'
         );
 
-        return new InvoiceResource($invoice->load('patient'));
+        return new InvoiceResource($invoice->load(['patient', 'pendingPayment', 'latestPayment']));
     }
 }

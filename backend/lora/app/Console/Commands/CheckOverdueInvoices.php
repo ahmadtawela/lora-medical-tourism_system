@@ -17,7 +17,7 @@ class CheckOverdueInvoices extends Command
 {
     protected $signature = 'invoices:check-overdue';
 
-    protected $description = 'وسم الفواتير المتأخرة عن السداد وإنشاء تنبيهات لها';
+    protected $description = 'رسم الفواتير المتأخرة عن السداد وإنشاء تنبيهات لها';
 
     public function handle(): int
     {
@@ -30,6 +30,11 @@ class CheckOverdueInvoices extends Command
         $flagged = 0;
 
         foreach ($overdueInvoices as $invoice) {
+            $invoice->loadMissing('patient');
+            if (! $invoice->patient) {
+                continue;
+            }
+
             if ($invoice->status !== InvoiceStatus::Overdue) {
                 $invoice->update(['status' => InvoiceStatus::Overdue->value]);
             }

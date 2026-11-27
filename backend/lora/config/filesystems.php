@@ -38,6 +38,18 @@ return [
             'report' => false,
         ],
 
+        'reports' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/reports'),
+            'throw' => true,
+        ],
+
+        'payments' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/payments'),
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

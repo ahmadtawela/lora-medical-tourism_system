@@ -6,6 +6,8 @@ use App\Enums\InvoiceStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Invoice extends Model
@@ -68,6 +70,21 @@ class Invoice extends Model
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(InvoicePayment::class);
+    }
+
+    public function pendingPayment(): HasOne
+    {
+        return $this->hasOne(InvoicePayment::class)->where('status', InvoicePayment::STATUS_PENDING);
+    }
+
+    public function latestPayment(): HasOne
+    {
+        return $this->hasOne(InvoicePayment::class)->latestOfMany();
     }
 
     /** هل تجاوزت الفاتورة تاريخ الاستحقاق وما زال عليها مبلغ متبقٍ؟ */

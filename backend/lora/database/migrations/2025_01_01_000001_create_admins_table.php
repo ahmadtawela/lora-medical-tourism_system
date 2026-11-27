@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
-            $table->string('role')->default('Staff'); // App\Enums\AdminRole
+            $table->string('role')->default('superadmin'); // App\Enums\AdminRole
             $table->rememberToken();
             $table->timestamps();
         });

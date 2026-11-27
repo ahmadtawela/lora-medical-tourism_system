@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 class NotificationController extends Controller
 {
     /**
-     * فلتر "filter" يقبل: all | new_report | payment_overdue | upcoming_operation | unread
+     * فلتر "filter" يقبل: all | new_report | payment_overdue | upcoming_operation | invoice_payment_requested | unread
      * (يطابق تبويبات: الكل / تقارير جديدة / دفعات متأخرة / عمليات قادمة / غير مقروء)
      */
     public function index(Request $request): JsonResponse
@@ -51,5 +51,20 @@ class NotificationController extends Controller
         Notification::where('is_read', false)->update(['is_read' => true]);
 
         return response()->json(['message' => 'تم تحديد الكل كمقروء']);
+    }
+
+    public function destroy(Notification $notification): JsonResponse
+    {
+        if (! $notification->is_read) {
+            return response()->json(['message' => 'لا يمكن حذف تنبيه غير مقروء.'], 422);
+        }
+
+        if (! $notification->canBeDeleted()) {
+            return response()->json(['message' => 'يمكن حذف التنبيه بعد مرور أسبوع على إنشائه.'], 422);
+        }
+
+        $notification->delete();
+
+        return response()->json(['message' => 'تم حذف التنبيه بنجاح.']);
     }
 }

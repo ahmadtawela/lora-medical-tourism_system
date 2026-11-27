@@ -12,6 +12,7 @@ enum NotificationType: string
     case NewReport = 'new_report';               // تقارير جديدة
     case PaymentOverdue = 'payment_overdue';      // دفعات متأخرة
     case UpcomingOperation = 'upcoming_operation'; // عمليات قادمة
+    case InvoicePaymentRequested = 'invoice_payment_requested'; // طلب سداد يحتاج مراجعة
 
     public function label(): string
     {
@@ -19,6 +20,7 @@ enum NotificationType: string
             self::NewReport => 'تقرير جديد',
             self::PaymentOverdue => 'دفع متأخر',
             self::UpcomingOperation => 'عملية قادمة',
+            self::InvoicePaymentRequested => 'طلب سداد جديد',
         };
     }
 
@@ -29,6 +31,7 @@ enum NotificationType: string
             self::NewReport => 'info',
             self::PaymentOverdue => 'danger',
             self::UpcomingOperation => 'danger',
+            self::InvoicePaymentRequested => 'info',
         };
     }
 }

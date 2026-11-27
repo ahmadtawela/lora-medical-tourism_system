@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\InterestLevel;
+use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Notifications\PatientAccountCreated;
@@ -110,6 +111,7 @@ class PatientImportService
                 foreach ($aliases as $alias) {
                     if ($this->normalizeText($alias) === $normalized) {
                         $map[$columnIndex] = $field;
+
                         continue 2;
                     }
                 }
@@ -202,13 +204,24 @@ class PatientImportService
 
         // إن وُجد مبلغ في الصف، تُنشأ فاتورة مرتبطة بالمريض تلقائيًا
         if (! empty($data['total_amount']) && is_numeric($data['total_amount'])) {
+            $dueDate = $this->parseDate($data['due_date'] ?? null) ?? now()->addDays(30)->toDateString();
+            $totalAmount = (float) $data['total_amount'];
+            $paidAmount = is_numeric($data['paid_amount'] ?? null) ? (float) $data['paid_amount'] : 0;
+            $remainingAmount = max(0, $totalAmount - $paidAmount);
+            $status = $remainingAmount <= 0
+                ? InvoiceStatus::Paid
+                : ($paidAmount > 0
+                    ? InvoiceStatus::Partial
+                    : ($dueDate < now()->toDateString() ? InvoiceStatus::Overdue : InvoiceStatus::Pending));
+
             Invoice::create([
                 'patient_id' => $patient->id,
                 'operation_type' => $data['operation_type'],
-                'total_amount' => (float) $data['total_amount'],
-                'cost_amount' => is_numeric($data['cost_amount'] ?? null) ? (float) $data['cost_amount'] : (float) $data['total_amount'],
-                'paid_amount' => is_numeric($data['paid_amount'] ?? null) ? (float) $data['paid_amount'] : 0,
-                'due_date' => $this->parseDate($data['due_date'] ?? null) ?? now()->addDays(30)->toDateString(),
+                'total_amount' => $totalAmount,
+                'cost_amount' => is_numeric($data['cost_amount'] ?? null) ? (float) $data['cost_amount'] : $totalAmount,
+                'paid_amount' => $paidAmount,
+                'status' => $status->value,
+                'due_date' => $dueDate,
             ]);
         }
 
@@ -245,7 +258,7 @@ class PatientImportService
     }
 
     /** يتعامل مع التواريخ سواء كانت نصًا (2025-03-15) أو رقمًا تسلسليًا من Excel، أو فارغة (null) */
-    private function parseDate(?string $value): ?string
+    private function parseDate(string|int|float|null $value): ?string
     {
         if ($value === null || $value === '') {
             return null;

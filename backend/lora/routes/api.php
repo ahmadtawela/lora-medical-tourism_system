@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\Admin\InvoiceController as AdminInvoiceController;
+use App\Http\Controllers\Api\Admin\InvoicePaymentController as AdminInvoicePaymentController;
 use App\Http\Controllers\Api\Admin\MedicalReportController as AdminMedicalReportController;
 use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\Admin\PatientController as AdminPatientController;
@@ -11,7 +12,9 @@ use App\Http\Controllers\Api\Auth\SetPasswordController;
 use App\Http\Controllers\Api\Auth\UnifiedAuthController;
 use App\Http\Controllers\Api\Patient\DashboardController as PatientDashboardController;
 use App\Http\Controllers\Api\Patient\InvoiceController as PatientInvoiceController;
+use App\Http\Controllers\Api\Patient\InvoicePaymentController as PatientInvoicePaymentController;
 use App\Http\Controllers\Api\Patient\MedicalReportController as PatientMedicalReportController;
+use App\Http\Controllers\Api\MedicalReportFileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\PatientImportController;
 
@@ -24,6 +27,9 @@ use App\Http\Controllers\Api\Admin\PatientImportController;
 */
 Route::post('login', [UnifiedAuthController::class, 'login'])->middleware('throttle:10,1')->name('login');
 Route::post('logout', [UnifiedAuthController::class, 'logout'])->middleware('auth:sanctum')->name('logout');
+Route::get('medical-reports/{medicalReport}/file', MedicalReportFileController::class)
+    ->middleware('auth:sanctum')
+    ->name('medical-reports.file');
 
 /*
 |--------------------------------------------------------------------------
@@ -62,6 +68,13 @@ Route::post('patients/import', [PatientImportController::class, 'import'])
 
         Route::apiResource('invoices', AdminInvoiceController::class);
         Route::patch('invoices/{id}/restore', [AdminInvoiceController::class, 'restore'])->name('invoices.restore');
+        Route::get('invoice-payments', [AdminInvoicePaymentController::class, 'index'])->name('invoice-payments.index');
+        Route::get('invoice-payments/{invoicePayment}/receipt', [AdminInvoicePaymentController::class, 'receipt'])
+            ->name('invoice-payments.receipt');
+        Route::post('invoice-payments/{invoicePayment}/approve', [AdminInvoicePaymentController::class, 'approve'])
+            ->name('invoice-payments.approve');
+        Route::post('invoice-payments/{invoicePayment}/reject', [AdminInvoicePaymentController::class, 'reject'])
+            ->name('invoice-payments.reject');
 
         Route::apiResource('medical-reports', AdminMedicalReportController::class)
             ->only(['index', 'store', 'show', 'destroy']);
@@ -75,6 +88,8 @@ Route::post('patients/import', [PatientImportController::class, 'import'])
             ->name('notifications.mark-all-read');
         Route::patch('notifications/{notification}/read', [AdminNotificationController::class, 'markAsRead'])
             ->name('notifications.mark-read');
+        Route::delete('notifications/{notification}', [AdminNotificationController::class, 'destroy'])
+            ->name('notifications.destroy');
     });
 });
 
@@ -93,8 +108,12 @@ Route::prefix('patient')->name('patient.')->group(function () {
 
         Route::get('invoices', [PatientInvoiceController::class, 'index'])->name('invoices.index');
         Route::get('invoices/{invoice}', [PatientInvoiceController::class, 'show'])->name('invoices.show');
+        Route::post('invoices/{invoice}/payments', [PatientInvoicePaymentController::class, 'store'])
+            ->name('invoices.payments.store');
 
         Route::get('medical-reports', [PatientMedicalReportController::class, 'index'])->name('reports.index');
         Route::post('medical-reports', [PatientMedicalReportController::class, 'store'])->name('reports.store');
+        Route::delete('medical-reports/{id}', [PatientMedicalReportController::class, 'destroy'])
+            ->name('reports.destroy');
     });
 });

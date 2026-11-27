@@ -8,13 +8,12 @@ namespace App\Enums;
 enum AdminRole: string
 {
     case SuperAdmin = 'super_admin'; // مدير النظام (صلاحيات كاملة)
-    case Staff = 'staff';            // موظف (صلاحيات محدودة)
+                // موظف (صلاحيات محدودة)
 
     public function label(): string
     {
         return match ($this) {
             self::SuperAdmin => 'مدير النظام',
-            self::Staff => 'موظف',
         };
     }
 }

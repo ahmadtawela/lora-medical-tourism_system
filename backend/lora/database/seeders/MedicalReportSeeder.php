@@ -33,12 +33,12 @@ class MedicalReportSeeder extends Seeder
                 continue;
             }
 
-            $path = 'reports/'.$data['file'];
+            $path = $data['file'];
 
             // ملف نائب (placeholder) فقط لأغراض العرض التجريبي - يُستبدل بالملفات
             // الحقيقية المرفوعة من الأدمن أو المريض عبر الـ API
-            if (! Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->put(
+            if (! Storage::disk('reports')->exists($path)) {
+                Storage::disk('reports')->put(
                     $path,
                     "ملف تجريبي (Placeholder) - {$data['diagnosis']}"
                 );

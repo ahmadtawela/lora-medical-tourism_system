@@ -39,6 +39,18 @@ export class ApiError extends Error {
   }
 }
 
+const uploadLimitMessage = "تعذّر استقبال الملف لأن حجمه تجاوز حد الرفع لدى الخادم. اضبط upload_max_filesize وpost_max_size على 12M على الأقل، ثم أعد تشغيل الخادم."
+
+function createApiError(response, data) {
+  const isTooLarge = response.status === 413
+  const message = isTooLarge
+    ? uploadLimitMessage
+    : data?.message || "حدث خطأ غير متوقع"
+  const errors = data?.errors || (isTooLarge ? { file: [message] } : null)
+
+  return new ApiError(response.status, message, errors)
+}
+
 // ---------------------------------------------------------------------------
 // المُغلِّف الأساسي
 // ---------------------------------------------------------------------------
@@ -57,11 +69,16 @@ async function request(path, { method = "GET", body, query } = {}) {
   const isFormData = body instanceof FormData
   if (body && !isFormData) headers["Content-Type"] = "application/json"
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
-  })
+  let response
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
+    })
+  } catch {
+    throw new ApiError(0, "تعذّر الاتصال بالخادم. تحقق من اتصال الشبكة ثم أعد المحاولة.")
+  }
 
   if (response.status === 401) {
     clearSession()
@@ -72,9 +89,35 @@ async function request(path, { method = "GET", body, query } = {}) {
   const data = await response.json().catch(() => null)
 
   if (!response.ok) {
-    throw new ApiError(response.status, data?.message || "حدث خطأ غير متوقع", data?.errors || null)
+    throw createApiError(response, data)
   }
   return data
+}
+
+async function getFile(path) {
+  const headers = { Accept: "application/json, application/pdf, image/*" }
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+
+  let response
+  try {
+    response = await fetch(new URL(API_BASE_URL + path), { headers })
+  } catch {
+    throw new ApiError(0, "تعذّر الاتصال بالخادم. تحقق من اتصال الشبكة ثم أعد المحاولة.")
+  }
+
+  if (response.status === 401) {
+    clearSession()
+    unauthorizedHandler()
+    throw new ApiError(401, "انتهت الجلسة، يُرجى تسجيل الدخول مجددًا")
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    throw createApiError(response, data)
+  }
+
+  return response.blob()
 }
 
 const get = (path, query) => request(path, { method: "GET", query })
@@ -148,9 +191,17 @@ export const adminApi = {
     restore: (id) => patch(`/admin/invoices/${id}/restore`),
   },
 
+  invoicePayments: {
+    list: (filters = {}) => get("/admin/invoice-payments", filters),
+    approve: (id) => post(`/admin/invoice-payments/${id}/approve`),
+    reject: (id) => post(`/admin/invoice-payments/${id}/reject`),
+    receipt: (id) => getFile(`/admin/invoice-payments/${id}/receipt`),
+  },
+
   medicalReports: {
     list: (filters = {}) => get("/admin/medical-reports", filters),
     upload: (formData) => post("/admin/medical-reports", formData),
+    file: (id) => getFile(`/medical-reports/${id}/file`),
     get: (id) => get(`/admin/medical-reports/${id}`),
     delete: (id) => del(`/admin/medical-reports/${id}`),
     restore: (id) => patch(`/admin/medical-reports/${id}/restore`),
@@ -160,6 +211,7 @@ export const adminApi = {
     list: (filter = "all") => get("/admin/notifications", { filter }),
     markAsRead: (id) => patch(`/admin/notifications/${id}/read`),
     markAllAsRead: () => patch("/admin/notifications/mark-all-read"),
+    delete: (id) => del(`/admin/notifications/${id}`),
   },
 }
 
@@ -171,9 +223,12 @@ export const patientApi = {
   invoices: {
     list: () => get("/patient/invoices"),
     get: (id) => get(`/patient/invoices/${id}`),
+    submitPayment: (id, formData) => post(`/patient/invoices/${id}/payments`, formData),
   },
   medicalReports: {
     list: () => get("/patient/medical-reports"),
     upload: (formData) => post("/patient/medical-reports", formData),
+    delete: (id) => del(`/patient/medical-reports/${id}`),
+    file: (id) => getFile(`/medical-reports/${id}/file`),
   },
 }

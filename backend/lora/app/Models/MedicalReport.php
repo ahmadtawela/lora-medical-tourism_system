@@ -18,6 +18,9 @@ class MedicalReport extends Model
         'file_name',
         'file_type',
         'description',
+        'extracted_text',
+        'uploaded_by_type',
+        'uploaded_by_id',
     ];
 
     public function patient(): BelongsTo
